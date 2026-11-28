@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# local build outputs / captures
+tools/access
+tools/probe
+tools/vkraw
+tools/*.log
