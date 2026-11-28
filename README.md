@@ -4,7 +4,14 @@ Minimal key remapper for the **Ulanzi Vibe Key (AU05)**. Writes the mapping into
 
 > **Unofficial.** Not affiliated with or endorsed by Ulanzi. Use at your own risk; no warranty.
 
-## Usage
+![Vibe Key Remapper web UI](docs/screenshot.png)
+
+## Web UI (recommended)
+
+Open `web/index.html` in **Chrome or Edge** (WebHID), click **Connect**, pick the AU05 receiver, edit, then **Write to device**.
+Click a part of the device picture or a slot, then press the real keys or pick them from the panel (modifiers + one key, up to 4 keys).
+
+## CLI
 
 ```sh
 uv run vibekey dump                # show current mapping

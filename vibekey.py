@@ -56,7 +56,11 @@ def _crypt(data: bytes, decrypt: bool) -> bytes:
 
 
 # ---------------------------------------------------------------- key names
-PAGE_KEY, PAGE_MOD = 0x02, 0x03
+PAGE_KEY, PAGE_MOD, PAGE_MOUSE = 0x02, 0x03, 0x07
+
+MOUSE = {"lclick": 0, "click": 0, "rclick": 1, "mclick": 2, "back": 3, "forward": 4,
+         "wheelup": 5, "scrollup": 5, "wheeldown": 6, "scrolldown": 6}
+_MOUSE_NAME = {0: "lclick", 1: "rclick", 2: "mclick", 3: "back", 4: "forward", 5: "wheelup", 6: "wheeldown"}
 
 MODIFIERS = {
     "ctrl": 0x01, "control": 0x01, "lctrl": 0x01,
@@ -101,7 +105,9 @@ def parse_combo(text: str):
     for tok in text.lower().replace(" ", "").split("+"):
         if not tok:
             raise ValueError(f"empty key in '{text}'")
-        if tok in MODIFIERS:
+        if tok in MOUSE:
+            entries.append((PAGE_MOUSE, MOUSE[tok]))
+        elif tok in MODIFIERS:
             entries.append((PAGE_MOD, MODIFIERS[tok]))
         elif tok in KEYS:
             entries.append((PAGE_KEY, KEYS[tok]))
@@ -123,6 +129,8 @@ def format_combo(entries) -> str:
             out.append("+".join(n for b, n in _MOD_NAME.items() if val & b))
         elif page & 0x7F == PAGE_KEY:
             out.append(_KEY_NAME.get(val, f"0x{val:02x}"))
+        elif page & 0x7F == PAGE_MOUSE:
+            out.append(_MOUSE_NAME.get(val, f"mouse{val}"))
         else:
             out.append(f"[page {page:02x}:{val:02x}]")
     return "+".join(out)
@@ -191,6 +199,7 @@ def main(argv=None):
     if a.cmd == "keys":
         print("modifiers:", " ".join(sorted(MODIFIERS)))
         print("keys:     ", " ".join(sorted(KEYS)))
+        print("mouse:    ", " ".join(MOUSE))
         return
 
     plan = []

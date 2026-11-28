@@ -42,6 +42,11 @@
               text-transform: uppercase; letter-spacing: .04em; }
   .row { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; padding: 8px 16px; }
   .row label { font-weight: 500; }
+  .prow { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; padding: 8px 16px; }
+  .prow label { font-weight: 500; }
+  .prow select { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+                 border-radius: 8px; padding: 7px 10px; max-width: 220px; }
+  .prow select:disabled { opacity: .45; }
   .combo { min-height: 38px; border: 1px dashed var(--line); border-radius: 8px; padding: 6px 10px;
            display: flex; align-items: center; gap: 4px; flex-wrap: wrap; cursor: pointer; outline: none; }
   .combo:focus { border-color: var(--accent); border-style: solid; }
@@ -55,12 +60,12 @@
             background: var(--bg); border: 1px solid var(--line); }
   .picker h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
   .mods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
-  .tabs { display: flex; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
-  .tabs button { border: none; background: none; border-radius: 0; padding: 4px 0 6px; font-size: 13px;
+  .tabs { display: flex; gap: 12px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .tabs button { flex: none; border: none; background: none; border-radius: 0; padding: 4px 0 6px; font-size: 13px;
                  color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-  .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
-  .cap { height: 36px; padding: 0 6px; font-size: 13px; border-radius: 7px; white-space: nowrap;
+  .keys { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cap { min-width: 52px; height: 36px; padding: 0 12px; font-size: 13px; border-radius: 7px; white-space: nowrap;
          box-shadow: 0 1px 0 var(--line); }
   .cap.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   .pfoot { display: flex; justify-content: flex-end; margin-top: 12px; }
@@ -158,14 +163,41 @@
       <div class="row" data-ctl="key2"><label>Key 2</label></div>
       <div class="row" data-ctl="key3"><label>Key 3</label></div>
     </div>
+    <div class="group">
+      <h2>Power</h2>
+      <div class="prow">
+        <label for="standby">Standby</label>
+        <select id="standby" disabled>
+          <option value="60">1 min</option>
+          <option value="300" selected>5 min (default)</option>
+          <option value="600">10 min</option>
+          <option value="900">15 min</option>
+          <option value="1800">30 min</option>
+          <option value="3600">1 hour</option>
+          <option value="0">Never (Off)</option>
+        </select>
+      </div>
+      <div class="prow">
+        <label for="sleep">Sleep</label>
+        <select id="sleep" disabled>
+          <option value="1800">30 min</option>
+          <option value="3600" selected>1 hour (default)</option>
+          <option value="7200">2 hours</option>
+          <option value="10800">3 hours</option>
+          <option value="14400">4 hours</option>
+          <option value="28800">8 hours</option>
+          <option value="0">Never (Off)</option>
+        </select>
+      </div>
+    </div>
     <div class="foot">
+      <button id="undo" disabled title="Undo last change (Ctrl/Cmd+Z)">↶ Undo</button>
       <button id="reset" disabled>Restore defaults</button>
-      <button id="write" class="primary" disabled>Write to device</button>
     </div>
   </div>
   </div>
   </div>
-  <p class="note">Click a slot (or a part of the device) to open the key panel, then press the actual keys or pick them from the panel. Up to 4 keys per action. An empty dial turn falls back to normal scrolling.</p>
+  <p class="note">Click a slot (or a part of the device) to open the key panel, then press the actual keys or pick them from the panel. Changes are saved to the device immediately; use Undo to revert. Keys, shortcuts and mouse actions (clicks, back/forward, wheel) are supported. Up to 4 keys per action. An empty dial turn falls back to normal scrolling.</p>
 </main>
 
 <script>
@@ -174,7 +206,8 @@ const VID = 0xFFF1, PID = 0x00DD, PAGE = 0xFFFC, RID = 0x55;
 const KEY = [0xcaa5baca, 0xbc2a8a6d, 0xca5a9eba, 0x9bb88bca], DELTA = 0x9E3779B9;
 const SLOT = { key1: 0, key2: 1, key3: 2, press: 3, right: 4, left: 5 };
 const DEFAULTS = { key1: "Cmd/Win+H", key2: "Enter", key3: "Esc", press: "Ctrl+N", right: "", left: "" };
-const PAGE_KEY = 2, PAGE_MOD = 3;
+const PAGE_KEY = 2, PAGE_MOD = 3, PAGE_MOUSE = 7;
+const MOUSE = ["Left click", "Right click", "Middle click", "Back", "Forward", "Wheel up", "Wheel down"];
 
 function tea(buf, off, dec) {
   const v = new DataView(buf.buffer, buf.byteOffset + off, 8);
@@ -233,6 +266,17 @@ async function setSlot(idx, entries) {
   const back = await getSlot(idx);
   if (JSON.stringify(back) !== JSON.stringify(entries)) throw new Error("Verification failed after writing");
 }
+async function getPowerTime(cmd) {
+  const r = await request([0x01, 0x01, cmd, 0x01]);
+  return new DataView(r.buffer, r.byteOffset, r.byteLength).getUint32(4, true);
+}
+async function setPowerTime(cmd, sec) {
+  const b = new Uint8Array(8);
+  b.set([0x01, 0x01, cmd, 0x02]);
+  new DataView(b.buffer).setUint32(4, sec >>> 0, true);
+  await request(b);
+  if (await getPowerTime(cmd) !== (sec >>> 0)) throw new Error("Verification failed after writing");
+}
 
 // ---------- key names ----------
 const MODS = [["Ctrl", 0x01], ["Shift", 0x02], ["Alt", 0x04], ["Cmd/Win", 0x08],
@@ -270,6 +314,7 @@ function names(entries) {
   for (const [p, v] of entries) {
     if ((p & 0x7F) === PAGE_MOD) MODS.forEach(([n, b]) => { if (v & b) out.push(n); });
     else if ((p & 0x7F) === PAGE_KEY) out.push(HID2NAME[v] || "0x" + v.toString(16));
+    else if ((p & 0x7F) === PAGE_MOUSE && MOUSE[v]) out.push(MOUSE[v]);
     else out.push(`?${p.toString(16)}:${v.toString(16)}`);
   }
   return out;
@@ -279,6 +324,8 @@ function parseText(t) {   // for defaults: "Ctrl+N"
   return t.split("+").map(s => {
     const m = MODS.find(([n]) => n.toLowerCase() === s.toLowerCase());
     if (m) return [PAGE_MOD, m[1]];
+    const mi = MOUSE.findIndex(n => n.toLowerCase() === s.toLowerCase());
+    if (mi >= 0) return [PAGE_MOUSE, mi];
     const k = Object.values(CODE2HID).find(([, n]) => n.toLowerCase() === s.toLowerCase());
     return [PAGE_KEY, k[0]];
   });
@@ -312,9 +359,12 @@ document.querySelectorAll(".row").forEach(row => {
     held = held.slice(0, 4);
     set(ctl, held);
   });
-  box.addEventListener("keyup", e => { e.preventDefault(); if (!e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) held = null; });
-  box.addEventListener("blur", () => held = null);
-  clr.addEventListener("click", () => set(ctl, []));
+  box.addEventListener("keyup", e => {
+    e.preventDefault();
+    if (!e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) { held = null; commit(ctl, 0); }
+  });
+  box.addEventListener("blur", () => { if (held) { held = null; commit(ctl, 0); } });
+  clr.addEventListener("click", ev => { ev.stopPropagation(); set(ctl, []); commit(ctl, 0); });
 });
 
 function render(ctl) {
@@ -334,16 +384,17 @@ const hid = n => Object.values(CODE2HID).find(([, x]) => x === n)[0];
 const range = (a, b, f) => Array.from({ length: b - a + 1 }, (_, i) => f(a + i));
 const CATS = [
   ["Modifiers", MODS.map(([n, b]) => ({ n, e: [PAGE_MOD, b] }))],
+  ["Mouse", MOUSE.map((n, i) => ({ n, e: [PAGE_MOUSE, i] }))],
   ["Letters", range(0, 25, i => String.fromCharCode(65 + i)).map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
   ["Numbers", range(1, 10, i => String(i % 10)).map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
-  ["Function", range(1, 24, i => "F" + i).map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
-  ["Navigation", ["↑", "↓", "←", "→", "Home", "End", "PageUp", "PageDown"].map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
-  ["Editing", ["Enter", "Esc", "Tab", "Space", "Backspace", "Delete", "Insert", "CapsLock", "PrintScreen", "ScrollLock", "Pause", "Menu"].map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
+  ["F-keys", range(1, 24, i => "F" + i).map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
+  ["Nav", ["↑", "↓", "←", "→", "Home", "End", "PageUp", "PageDown"].map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
+  ["Edit", ["Enter", "Esc", "Tab", "Space", "Backspace", "Delete", "Insert", "CapsLock", "PrintScreen", "ScrollLock", "Pause", "Menu"].map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
   ["Symbols", ["-", "=", "[", "]", "\\", ";", "'", "`", ",", ".", "/"].map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
   ["Numpad", ["Num0", "Num1", "Num2", "Num3", "Num4", "Num5", "Num6", "Num7", "Num8", "Num9", "Num.", "Num+", "Num-", "Num*", "Num/", "NumEnter", "NumLock"].map(n => ({ n, e: [PAGE_KEY, hid(n)] }))],
-  ["Japanese", [["英数", 0x91], ["かな", 0x90], ["変換", 0x8A], ["無変換", 0x8B], ["¥", 0x89], ["ろ", 0x87], ["かな(Win)", 0x88]].map(([n, h]) => ({ n, e: [PAGE_KEY, h] }))],
+  ["JP", [["英数", 0x91], ["かな", 0x90], ["変換", 0x8A], ["無変換", 0x8B], ["¥", 0x89], ["ろ", 0x87], ["かな(Win)", 0x88]].map(([n, h]) => ({ n, e: [PAGE_KEY, h] }))],
 ];
-let cur = null, tab = 1;
+let cur = null, tab = 2;
 const MAIN_MODS = [["Ctrl", 0x01], ["Shift", 0x02], ["Alt / Opt", 0x04], ["Cmd / Win", 0x08]];
 const isMod = ([p]) => p === PAGE_MOD;
 function modBits(e) { return e.filter(isMod).reduce((a, [, v]) => a | v, 0); }
@@ -388,6 +439,7 @@ function toggle([p, v]) {
     e.push([p, v]);
   }
   set(cur, e);
+  commit(cur);
 }
 document.querySelectorAll(".row").forEach(r => r.addEventListener("click", () => {
   cur = cur === r.dataset.ctl ? cur : r.dataset.ctl; renderPicker();
@@ -401,11 +453,84 @@ document.querySelectorAll(".part").forEach(g => g.addEventListener("click", () =
 }));
 const _set = set; set = (ctl, e) => { _set(ctl, e); if (ctl === cur) renderPicker(); };
 
+const POWER_CMD = { standby: 0x2c, sleep: 0x42 };
+const powerVal = { standby: 300, sleep: 3600 };
+function setSelectValue(sel, sec) {
+  const v = String(sec);
+  if (![...sel.options].some(o => o.value === v)) {
+    const o = document.createElement("option");
+    o.value = v;
+    o.textContent = sec >= 3600 && sec % 3600 === 0 ? `${sec / 3600} hours`
+                  : sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
+    sel.append(o);
+  }
+  sel.value = v;
+}
 async function readAll() {
   for (const ctl of Object.keys(SLOT)) {
     original[ctl] = await getSlot(SLOT[ctl]);
     set(ctl, original[ctl]);
   }
+  for (const k of Object.keys(POWER_CMD)) {
+    powerVal[k] = await getPowerTime(POWER_CMD[k]);
+    setSelectValue($("#" + k), powerVal[k]);
+  }
+}
+
+// ---------- immediate write + undo ----------
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const clone = e => e.map(x => [...x]);
+let queue = Promise.resolve(), history = [];
+const timers = {};
+function enableButtons(on) {
+  $("#reset").disabled = !on;
+  $("#undo").disabled = !on || history.length === 0;
+  $("#standby").disabled = !on;
+  $("#sleep").disabled = !on;
+}
+for (const k of Object.keys(POWER_CMD)) {
+  $("#" + k).addEventListener("change", () => {
+    const sel = $("#" + k), next = Number(sel.value), prev = powerVal[k];
+    if (!dev || next === prev) return;
+    queue = queue.then(async () => {
+      status("Saving…");
+      await setPowerTime(POWER_CMD[k], next);
+      powerVal[k] = next;
+      status("Saved", "ok");
+    }).catch(e => { status(e.message, "err"); setSelectValue(sel, prev); });
+  });
+}
+function write(ctl, entries) {          // serialized device write; resolves true on success
+  queue = queue.then(async () => {
+    status("Saving…");
+    await setSlot(SLOT[ctl], entries);
+    original[ctl] = clone(entries);
+    render(ctl);
+    status("Saved", "ok");
+    return true;
+  }).catch(e => { status(e.message, "err"); set(ctl, original[ctl]); return false; });
+  return queue;
+}
+function commit(ctl, delay = 600) {     // user edit -> write after a short pause, record undo
+  clearTimeout(timers[ctl]);
+  timers[ctl] = setTimeout(async () => {
+    if (!dev) return status("Connect the device first", "err");
+    const before = clone(original[ctl] || []), after = clone(state[ctl]);
+    if (same(before, after)) return;
+    if (await write(ctl, after)) {
+      const last = history[history.length - 1];
+      if (last && last.length === 1 && last[0].ctl === ctl && Date.now() - last.t < 3000) last.t = Date.now();
+      else { const step = [{ ctl, before }]; step.t = Date.now(); history.push(step); }
+      enableButtons(true);
+    }
+  }, delay);
+}
+async function undo() {
+  const step = history.pop();
+  if (!step || !dev) return;
+  enableButtons(true);
+  for (const { ctl, before } of step) { set(ctl, before); await write(ctl, before); }
+  status(`Undone (${step.map(x => LABEL[x.ctl]).join(", ")})`, "ok");
 }
 
 $("#connect").addEventListener("click", async () => {
@@ -418,30 +543,29 @@ $("#connect").addEventListener("click", async () => {
     dev.addEventListener("inputreport", onReport);
     status("Reading…");
     await readAll();
-    $("#write").disabled = $("#reset").disabled = false;
+    history = [];
+    enableButtons(true);
     $("#connect").textContent = "Reload";
-    status("Connected", "ok");
+    status("Connected — changes are saved to the device immediately", "ok");
   } catch (e) { status(e.message, "err"); }
 });
 navigator.hid?.addEventListener("disconnect", e => {
-  if (e.device === dev) { dev = null; $("#write").disabled = $("#reset").disabled = true; $("#connect").textContent = "Connect"; status("Disconnected", "err"); }
+  if (e.device === dev) { dev = null; enableButtons(false); $("#connect").textContent = "Connect"; status("Disconnected", "err"); }
 });
-
-$("#write").addEventListener("click", async () => {
-  try {
-    status("Writing…");
-    for (const ctl of Object.keys(SLOT)) {
-      if (JSON.stringify(state[ctl]) === JSON.stringify(original[ctl])) continue;
-      await setSlot(SLOT[ctl], state[ctl]);
-      original[ctl] = state[ctl].map(e => [...e]);
-      render(ctl);
-    }
-    status("Saved to device", "ok");
-  } catch (e) { status(e.message, "err"); }
+$("#undo").addEventListener("click", undo);
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.target.closest?.(".combo")) { e.preventDefault(); undo(); }
 });
-$("#reset").addEventListener("click", () => {
-  for (const [ctl, t] of Object.entries(DEFAULTS)) set(ctl, parseText(t));
-  status("Click \"Write to device\" to apply");
+$("#reset").addEventListener("click", async () => {
+  const step = []; step.t = 0;
+  for (const [ctl, t] of Object.entries(DEFAULTS)) {
+    const e = parseText(t);
+    if (same(e, original[ctl])) continue;
+    const before = clone(original[ctl]);
+    set(ctl, e);
+    if (await write(ctl, e)) step.push({ ctl, before });
+  }
+  if (step.length) { history.push(step); enableButtons(true); status("Restored defaults (Undo available)", "ok"); }
 });
 </script>
 </body>
